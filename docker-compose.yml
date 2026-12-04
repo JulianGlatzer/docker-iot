@@ -18,7 +18,8 @@ services:
     # Domains come from CERTBOT_* in the env file.
     # CERTBOT_SERVER defaults to the Let's Encrypt STAGING CA (high rate limits, untrusted
     # test certificates). Set CERTBOT_SERVER=https://acme-v02.api.letsencrypt.org/directory
-    # once validation works, and delete the staging certificate first (see README).
+    # once validation works, and first delete the staging certificate:
+    #   docker-compose run --rm --entrypoint certbot certbot delete --cert-name iot.glatzer.ch
     command: >-
       certonly --standalone --non-interactive --agree-tos --keep-until-expiring
       --server ${CERTBOT_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
