@@ -1,31 +1,37 @@
 version: '3.2'
 
 services:
-  # One-shot: renews the Let's Encrypt certificate (only if it expires within 30 days)
-  # every time the stack is started with `docker-compose up -d`. Uses the standalone
-  # authenticator on port 80, so it must finish before nginx binds port 80.
-  certbot:
-    container_name: certbot
-    image: certbot/certbot:latest
+  # One-shot ACME client (lego, DNS-01 via the PowerDNS-compatible API of the DNS provider
+  # that hosts the iot.glatzer.ch zone). Runs on every `docker-compose up -d`: issues the
+  # certificate if none exists, otherwise renews it only if it expires within 30 days.
+  # No inbound port is needed.
+  # ACME_SERVER defaults to the Let's Encrypt STAGING CA (untrusted test certificates).
+  # For a real certificate set ACME_SERVER=https://acme-v02.api.letsencrypt.org/directory
+  # and delete /secrets/lego/certificates/iot.glatzer.ch.* once, so a new one is issued.
+  acme:
+    container_name: acme
+    image: goacme/lego:v4.33.0
     restart: "no"
     user: "0:1883"
-    ports:
-      - "80:80"
     volumes:
-      - /secrets/certbot:/etc/letsencrypt:rw
-      - /data/certbot/logs:/var/log/letsencrypt:rw
-    # Issues the certificate on first run, afterwards renews only if it expires within 30 days.
-    # Domains come from CERTBOT_* in the env file.
-    # CERTBOT_SERVER defaults to the Let's Encrypt STAGING CA (high rate limits, untrusted
-    # test certificates). Set CERTBOT_SERVER=https://acme-v02.api.letsencrypt.org/directory
-    # once validation works, and first delete the staging certificate:
-    #   docker-compose run --rm --entrypoint certbot certbot delete --cert-name iot.glatzer.ch
-    command: >-
-      certonly --standalone --non-interactive --agree-tos --keep-until-expiring
-      --server ${CERTBOT_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
-      --email ${CERTBOT_EMAIL} --cert-name iot.glatzer.ch
-      -d ${CERTBOT_DOMAIN} -d ${CERTBOT_DOMAIN2} -d ${CERTBOT_DOMAIN3} -d ${CERTBOT_DOMAIN4}
-      --deploy-hook "chmod -R 744 /etc/letsencrypt/archive/iot.glatzer.ch"
+      - /secrets/lego:/lego:rw
+    environment:
+      - PDNS_API_URL=${PDNS_API_URL}
+      - PDNS_API_KEY=${PDNS_API_KEY}
+      - PDNS_SERVER_NAME=${PDNS_SERVER_NAME:-localhost}
+      - PDNS_PROPAGATION_TIMEOUT=${PDNS_PROPAGATION_TIMEOUT:-300}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        args="--accept-tos --email ${CERTBOT_EMAIL} --server ${ACME_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory} --dns pdns --path /lego --domains ${CERTBOT_DOMAIN} --domains ${CERTBOT_DOMAIN2} --domains ${CERTBOT_DOMAIN3} --domains ${CERTBOT_DOMAIN4}"
+        if [ -f /lego/certificates/${CERTBOT_DOMAIN}.crt ]; then
+          lego $$args renew --days 30
+        else
+          lego $$args run
+        fi
+        chmod 750 /lego /lego/certificates
+        chmod 640 /lego/certificates/*
 
   nginx:
     container_name: nginx
@@ -42,7 +48,7 @@ services:
     depends_on:
       grafana:
         condition: service_started
-      certbot:
+      acme:
         condition: service_completed_successfully
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -59,7 +65,7 @@ services:
     restart: unless-stopped
     hostname: influxdb.iot.glatzer.eu
     depends_on:
-      certbot:
+      acme:
         condition: service_completed_successfully
     ports:
       - "8086:8086"
@@ -114,7 +120,7 @@ services:
     depends_on:
       influxdb:
         condition: service_started
-      certbot:
+      acme:
         condition: service_completed_successfully
     secrets:
      - cert_file
@@ -149,7 +155,7 @@ services:
     restart: unless-stopped
     hostname: mqtt.iot.glatzer.eu
     depends_on:
-      certbot:
+      acme:
         condition: service_completed_successfully
     ports:
       - "1883:1883"
@@ -158,8 +164,8 @@ services:
      - cert_key
      - mosquitto_passwd
     volumes:
-      - /secrets/certbot/live/iot.glatzer.ch/fullchain.pem:/mosquitto/secrets/fullchain.pem:ro
-      - /secrets/certbot/live/iot.glatzer.ch/privkey.pem:/mosquitto/secrets/privkey.pem:ro
+      - /secrets/lego/certificates/iot.glatzer.ch.crt:/mosquitto/secrets/fullchain.pem:ro
+      - /secrets/lego/certificates/iot.glatzer.ch.key:/mosquitto/secrets/privkey.pem:ro
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:rw
       - ./dhparams.pem:/etc/letsencrypt/dhparams.pem:ro
       - /data/mqtt/log:/mosquitto/log:rw
@@ -283,11 +289,11 @@ services:
 
 secrets:
   cert_file:
-    file: /secrets/certbot/live/iot.glatzer.ch/fullchain.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.crt
   cert_key:
-    file: /secrets/certbot/live/iot.glatzer.ch/privkey.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.key
   trusted_cert_file:
-    file: /secrets/certbot/live/iot.glatzer.ch/chain.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.issuer.crt
   mosquitto_passwd:
     file: /secrets/mosquitto_passwd
 
