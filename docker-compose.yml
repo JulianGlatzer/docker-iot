@@ -1,6 +1,23 @@
 version: '3.2'
 
 services:
+  # One-shot: renews the Let's Encrypt certificate (only if it expires within 30 days)
+  # every time the stack is started with `docker-compose up -d`. Uses the standalone
+  # authenticator on port 80, so it must finish before nginx binds port 80.
+  certbot:
+    container_name: certbot
+    image: certbot/certbot:latest
+    restart: "no"
+    user: "0:1883"
+    ports:
+      - "80:80"
+    volumes:
+      - /secrets/certbot:/etc/letsencrypt:rw
+      - /data/certbot/logs:/var/log/letsencrypt:rw
+    command: >-
+      renew --standalone --non-interactive
+      --deploy-hook "chmod -R 744 /etc/letsencrypt/archive/iot.glatzer.eu"
+
   nginx:
     container_name: nginx
     image: nginx:1.15-alpine
@@ -14,7 +31,10 @@ services:
      - cert_key
      - trusted_cert_file
     depends_on:
-      - grafana
+      grafana:
+        condition: service_started
+      certbot:
+        condition: service_completed_successfully
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./options-ssl-nginx.conf:/etc/letsencrypt/options-ssl-nginx.conf:ro
@@ -29,6 +49,9 @@ services:
     image: influxdb
     restart: unless-stopped
     hostname: influxdb.iot.glatzer.eu
+    depends_on:
+      certbot:
+        condition: service_completed_successfully
     ports:
       - "8086:8086"
     volumes:
@@ -80,7 +103,10 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - /data/grafana:/var/lib/grafana:rw
     depends_on:
-      - influxdb
+      influxdb:
+        condition: service_started
+      certbot:
+        condition: service_completed_successfully
     secrets:
      - cert_file
      - cert_key
@@ -113,6 +139,9 @@ services:
     image: eclipse-mosquitto:latest
     restart: unless-stopped
     hostname: mqtt.iot.glatzer.eu
+    depends_on:
+      certbot:
+        condition: service_completed_successfully
     ports:
       - "1883:1883"
       - "8883:8883"
