@@ -14,9 +14,13 @@ services:
     volumes:
       - /secrets/certbot:/etc/letsencrypt:rw
       - /data/certbot/logs:/var/log/letsencrypt:rw
+    # Issues the certificate on first run, afterwards renews only if it expires within 30 days.
+    # Domains come from CERTBOT_* in the env file.
     command: >-
-      renew --standalone --non-interactive
-      --deploy-hook "chmod -R 744 /etc/letsencrypt/archive/iot.glatzer.eu"
+      certonly --standalone --non-interactive --agree-tos --keep-until-expiring
+      --email ${CERTBOT_EMAIL} --cert-name iot.glatzer.ch
+      -d ${CERTBOT_DOMAIN} -d ${CERTBOT_DOMAIN2} -d ${CERTBOT_DOMAIN3} -d ${CERTBOT_DOMAIN4}
+      --deploy-hook "chmod -R 744 /etc/letsencrypt/archive/iot.glatzer.ch"
 
   nginx:
     container_name: nginx
@@ -116,8 +120,8 @@ services:
       - GF_SERVER_CERT_KEY=/run/secrets/cert_key
       - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}
-      - GF_SERVER_DOMAIN=iot.glatzer.eu
-      - GF_SERVER_ROOT_URL=https://iot.glatzer.eu/
+      - GF_SERVER_DOMAIN=iot.glatzer.ch
+      - GF_SERVER_ROOT_URL=https://iot.glatzer.ch/
       - GF_SMTP_ENABLED=true
       - GF_SMTP_HOST=${SMTP_HOST}
       - GF_SMTP_USER=${SMTP_USER}
@@ -149,8 +153,8 @@ services:
      - cert_key
      - mosquitto_passwd
     volumes:
-      - /secrets/certbot/live/iot.glatzer.eu/fullchain.pem:/mosquitto/secrets/fullchain.pem:ro
-      - /secrets/certbot/live/iot.glatzer.eu/privkey.pem:/mosquitto/secrets/privkey.pem:ro
+      - /secrets/certbot/live/iot.glatzer.ch/fullchain.pem:/mosquitto/secrets/fullchain.pem:ro
+      - /secrets/certbot/live/iot.glatzer.ch/privkey.pem:/mosquitto/secrets/privkey.pem:ro
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:rw
       - ./dhparams.pem:/etc/letsencrypt/dhparams.pem:ro
       - /data/mqtt/log:/mosquitto/log:rw
@@ -274,11 +278,11 @@ services:
 
 secrets:
   cert_file:
-    file: /secrets/certbot/live/iot.glatzer.eu/fullchain.pem
+    file: /secrets/certbot/live/iot.glatzer.ch/fullchain.pem
   cert_key:
-    file: /secrets/certbot/live/iot.glatzer.eu/privkey.pem
+    file: /secrets/certbot/live/iot.glatzer.ch/privkey.pem
   trusted_cert_file:
-    file: /secrets/certbot/live/iot.glatzer.eu/chain.pem
+    file: /secrets/certbot/live/iot.glatzer.ch/chain.pem
   mosquitto_passwd:
     file: /secrets/mosquitto_passwd
 
