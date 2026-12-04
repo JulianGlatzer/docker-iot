@@ -16,8 +16,12 @@ services:
       - /data/certbot/logs:/var/log/letsencrypt:rw
     # Issues the certificate on first run, afterwards renews only if it expires within 30 days.
     # Domains come from CERTBOT_* in the env file.
+    # CERTBOT_SERVER defaults to the Let's Encrypt STAGING CA (high rate limits, untrusted
+    # test certificates). Set CERTBOT_SERVER=https://acme-v02.api.letsencrypt.org/directory
+    # once validation works, and delete the staging certificate first (see README).
     command: >-
       certonly --standalone --non-interactive --agree-tos --keep-until-expiring
+      --server ${CERTBOT_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
       --email ${CERTBOT_EMAIL} --cert-name iot.glatzer.ch
       -d ${CERTBOT_DOMAIN} -d ${CERTBOT_DOMAIN2} -d ${CERTBOT_DOMAIN3} -d ${CERTBOT_DOMAIN4}
       --deploy-hook "chmod -R 744 /etc/letsencrypt/archive/iot.glatzer.ch"
