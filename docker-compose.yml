@@ -14,7 +14,7 @@ services:
     restart: "no"
     user: "0:1883"
     volumes:
-      - /secrets/lego:/lego:rw
+      - /secrets/lego:/data:rw  # not /lego: that is the lego binary in the image
     environment:
       - PDNS_API_URL=${PDNS_API_URL}
       - PDNS_API_KEY=${PDNS_API_KEY}
@@ -24,14 +24,14 @@ services:
     command:
       - |
         set -e
-        args="--accept-tos --email ${CERTBOT_EMAIL} --server ${ACME_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory} --dns pdns --path /lego --domains ${CERTBOT_DOMAIN} --domains ${CERTBOT_DOMAIN2} --domains ${CERTBOT_DOMAIN3} --domains ${CERTBOT_DOMAIN4}"
-        if [ -f /lego/certificates/${CERTBOT_DOMAIN}.crt ]; then
-          lego $$args renew --days 30
+        args="--accept-tos --email ${CERTBOT_EMAIL} --server ${ACME_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory} --dns pdns --path /data --domains ${CERTBOT_DOMAIN} --domains ${CERTBOT_DOMAIN2} --domains ${CERTBOT_DOMAIN3} --domains ${CERTBOT_DOMAIN4}"
+        if [ -f /data/certificates/${CERTBOT_DOMAIN}.crt ]; then
+          /lego $$args renew --days 30
         else
-          lego $$args run
+          /lego $$args run
         fi
-        chmod 750 /lego /lego/certificates
-        chmod 640 /lego/certificates/*
+        chmod 750 /data /data/certificates
+        chmod 640 /data/certificates/*
 
   nginx:
     container_name: nginx
