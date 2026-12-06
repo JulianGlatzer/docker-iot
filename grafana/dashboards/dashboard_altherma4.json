@@ -1350,7 +1350,7 @@
         "type": "influxdb",
         "uid": "influxdb-sensordata"
       },
-      "description": "Heat output HP = flow x (LWT after plate HEX - return), split into its positive part and, during defrost, the negative part: the reversed cycle takes heat from the water circuit to melt the ice on the outdoor coil. Energy totals and SPF use the signed value, so defrost losses are counted.",
+      "description": "Heat output HP = flow x (LWT after plate HEX - return), split into its positive part and, during defrost, the heat the reversed cycle takes from the water circuit to melt the ice on the outdoor coil (shown as a positive value). Energy totals and SPF use the signed value, so defrost losses are counted.",
       "gridPos": {
         "x": 12,
         "y": 10,
@@ -1372,7 +1372,7 @@
             "type": "influxdb",
             "uid": "influxdb-sensordata"
           },
-          "query": "from(bucket: \"sensordata\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"altherma4\" and r._field == \"calc_q_hp_kw\")\n  |> map(fn: (r) => ({r with _value: if r._value < 0.0 then r._value else 0.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> set(key: \"_field\", value: \"Defrost heat draw\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])"
+          "query": "from(bucket: \"sensordata\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"altherma4\" and r._field == \"calc_q_hp_kw\")\n  |> map(fn: (r) => ({r with _value: if r._value < 0.0 then -r._value else 0.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> set(key: \"_field\", value: \"Defrost heat taken from water\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])"
         },
         {
           "refId": "B",
@@ -1411,7 +1411,8 @@
             },
             "axisSoftMin": 0,
             "barAlignment": -1
-          }
+          },
+          "min": 0
         },
         "overrides": [
           {
@@ -1432,7 +1433,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Defrost heat draw"
+              "options": "Defrost heat taken from water"
             },
             "properties": [
               {
