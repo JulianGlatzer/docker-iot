@@ -1,6 +1,38 @@
 version: '3.2'
 
 services:
+  # One-shot ACME client (lego, DNS-01 via the PowerDNS-compatible API of the DNS provider
+  # that hosts the iot.glatzer.ch zone). Runs on every `docker-compose up -d`: issues the
+  # certificate if none exists, otherwise renews it only if it expires within 30 days.
+  # No inbound port is needed.
+  # ACME_SERVER defaults to the Let's Encrypt STAGING CA (untrusted test certificates).
+  # For a real certificate set ACME_SERVER=https://acme-v02.api.letsencrypt.org/directory
+  # and delete /secrets/lego/certificates/iot.glatzer.ch.* once, so a new one is issued.
+  acme:
+    container_name: acme
+    image: goacme/lego:v4.33.0
+    restart: "no"
+    user: "0:1883"
+    volumes:
+      - /secrets/lego:/data:rw  # not /lego: that is the lego binary in the image
+    environment:
+      - PDNS_API_URL=${PDNS_API_URL}
+      - PDNS_API_KEY=${PDNS_API_KEY}
+      - PDNS_SERVER_NAME=${PDNS_SERVER_NAME:-localhost}
+      - PDNS_PROPAGATION_TIMEOUT=${PDNS_PROPAGATION_TIMEOUT:-300}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        args="--accept-tos --email ${CERTBOT_EMAIL} --server ${ACME_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory} --dns pdns --path /data --domains ${CERTBOT_DOMAIN} --domains ${CERTBOT_DOMAIN2} --domains ${CERTBOT_DOMAIN3} --domains ${CERTBOT_DOMAIN4}"
+        if [ -f /data/certificates/${CERTBOT_DOMAIN}.crt ]; then
+          /lego $$args renew --days 30
+        else
+          /lego $$args run
+        fi
+        chmod 750 /data /data/certificates
+        chmod 640 /data/certificates/*
+
   nginx:
     container_name: nginx
     image: nginx:1.30-alpine
@@ -14,7 +46,10 @@ services:
      - cert_key
      - trusted_cert_file
     depends_on:
-      - grafana
+      grafana:
+        condition: service_started
+      acme:
+        condition: service_completed_successfully
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./options-ssl-nginx.conf:/etc/letsencrypt/options-ssl-nginx.conf:ro
@@ -29,6 +64,9 @@ services:
     image: influxdb:2
     restart: unless-stopped
     hostname: influxdb.iot.glatzer.eu
+    depends_on:
+      acme:
+        condition: service_completed_successfully
     ports:
       - "8086:8086"
     volumes:
@@ -80,7 +118,10 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - /data/grafana:/var/lib/grafana:rw
     depends_on:
-      - influxdb
+      influxdb:
+        condition: service_started
+      acme:
+        condition: service_completed_successfully
     secrets:
      - cert_file
      - cert_key
@@ -90,8 +131,8 @@ services:
       - GF_SERVER_CERT_KEY=/run/secrets/cert_key
       - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}
-      - GF_SERVER_DOMAIN=iot.glatzer.eu
-      - GF_SERVER_ROOT_URL=https://iot.glatzer.eu/
+      - GF_SERVER_DOMAIN=iot.glatzer.ch
+      - GF_SERVER_ROOT_URL=https://iot.glatzer.ch/
       - GF_SMTP_ENABLED=true
       - GF_SMTP_HOST=${SMTP_HOST}
       - GF_SMTP_USER=${SMTP_USER}
@@ -102,6 +143,7 @@ services:
       - GF_TELEGRAM_BOT_TOKEN=${GF_TELEGRAM_BOT_TOKEN}
       - GF_TELEGRAM_CHAT_ID=${GF_TELEGRAM_CHAT_ID}
       - INFLUXDB_ADMIN_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - MARIADB_GRAFANA_PASSWORD=${MARIADB_GRAFANA_PASSWORD}
     networks:
       iotnet:    
         aliases:
@@ -112,6 +154,9 @@ services:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     hostname: mqtt.iot.glatzer.eu
+    depends_on:
+      acme:
+        condition: service_completed_successfully
     ports:
       - "1883:1883"
       - "8883:8883"
@@ -119,8 +164,8 @@ services:
      - cert_key
      - mosquitto_passwd
     volumes:
-      - /secrets/certbot/live/iot.glatzer.eu/fullchain.pem:/mosquitto/secrets/fullchain.pem:ro
-      - /secrets/certbot/live/iot.glatzer.eu/privkey.pem:/mosquitto/secrets/privkey.pem:ro
+      - /secrets/lego/certificates/iot.glatzer.ch.crt:/mosquitto/secrets/fullchain.pem:ro
+      - /secrets/lego/certificates/iot.glatzer.ch.key:/mosquitto/secrets/privkey.pem:ro
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:rw
       - ./dhparams.pem:/etc/letsencrypt/dhparams.pem:ro
       - /data/mqtt/log:/mosquitto/log:rw
@@ -139,20 +184,116 @@ services:
       - "3001:3001"
     volumes:
       - /data/uptime-kuma:/app/data
-    restart: unless-stopped
     networks:
       iotnet:
         aliases:
           - update-kuma.iot.glatzer.eu
 
 
+  mariadb:
+    container_name: mariadb
+    image: mariadb:11.4
+    restart: unless-stopped
+    hostname: mariadb.iot.glatzer.eu
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - /data/mariadb:/var/lib/mysql:rw
+      - ./mariadb/initdb:/docker-entrypoint-initdb.d:ro
+    environment:
+      - TZ=Europe/Paris
+      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD}
+      - MARIADB_DATABASE=altherma4
+      - MARIADB_USER=altherma4
+      - MARIADB_PASSWORD=${ALTHERMA_DB_PASSWORD}
+      - MARIADB_GRAFANA_PASSWORD=${MARIADB_GRAFANA_PASSWORD}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    networks:
+      iotnet:
+        aliases:
+          - mariadb.iot.glatzer.eu
+
+  # Daikin Altherma 4: read Modbus TCP (FC 0x01-0x04 only) -> MariaDB + InfluxDB 2
+  # Uses the InfluxDB admin token (like telegraf/grafana), but not the MariaDB root password.
+  altherma4:
+    container_name: altherma4
+    build: ./altherma4
+    image: altherma4-logger:latest
+    restart: unless-stopped
+    hostname: altherma4.iot.glatzer.eu
+    depends_on:
+      - mariadb
+      - influxdb
+    environment:
+      - TZ=Europe/Paris
+      - ALTHERMA_HOST=${ALTHERMA_HOST:?set ALTHERMA_HOST in .env}
+      - ALTHERMA_PORT=${ALTHERMA_PORT:-502}
+      - ALTHERMA_UNIT_ID=${ALTHERMA_UNIT_ID:-1}
+      - POLL_INTERVAL=${POLL_INTERVAL:-15}
+      - QUIET=1
+      - MYSQL_HOST=mariadb.iot.glatzer.eu
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=altherma4
+      - MYSQL_USER=altherma4
+      - MYSQL_PASSWORD=${ALTHERMA_DB_PASSWORD}
+      - INFLUXDB_URL=http://influxdb.iot.glatzer.eu:8086
+      - INFLUXDB_ORG=jg
+      - INFLUXDB_BUCKET=${ALTHERMA_INFLUXDB_BUCKET:-sensordata}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - INFLUXDB_MEASUREMENT=altherma4
+      - TELEGRAM_BOT_TOKEN=${GF_TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${GF_TELEGRAM_CHAT_ID}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_SECURITY=${ALTHERMA_SMTP_SECURITY:-starttls}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - MAIL_FROM=${SMTP_FROM_ADDRESS}
+      - MAIL_TO=${GF_NOTIFICATION_EMAIL}
+      - ALERT_NAME=Altherma 4
+      - ALERT_PRESSURE_MIN=${ALERT_PRESSURE_MIN:-0.9}
+      - ALERT_PRESSURE_DROP=${ALERT_PRESSURE_DROP:-0.3}
+      - ALERT_PRESSURE_PUMP_TOL=${ALERT_PRESSURE_PUMP_TOL:-5}
+      - ALERT_PRESSURE_DROP_HOLD_H=${ALERT_PRESSURE_DROP_HOLD_H:-2}
+      - ALERT_BUH_MIN=${ALERT_BUH_MIN:-10}
+      - ALERT_BUH_KWH_DAY=${ALERT_BUH_KWH_DAY:-2}
+      - ALERT_STARTS_PER_HOUR=${ALERT_STARTS_PER_HOUR:-3}
+      - ALERT_LWT_DEV=${ALERT_LWT_DEV:-5}
+      - ALERT_LWT_MIN=${ALERT_LWT_MIN:-30}
+      - ALERT_FLOW_MIN=${ALERT_FLOW_MIN:-3}
+      - ALERT_DEFROST_MAX_MIN=${ALERT_DEFROST_MAX_MIN:-15}
+      - ALERT_DEFROST_PER_HOUR=${ALERT_DEFROST_PER_HOUR:-2}
+      - ALERT_DB_MIN=${ALERT_DB_MIN:-30}
+      - ALERT_FROST=${ALERT_FROST:-0}
+      - ALERT_FROST_WATER_MIN=${ALERT_FROST_WATER_MIN:-10}
+      - SEC_SUPPLY_SOURCE=${SEC_SUPPLY_SOURCE:-}
+      - SEC_RETURN_SOURCE=${SEC_RETURN_SOURCE:-}
+      - SEC_SUPPLY_OFFSET=${SEC_SUPPLY_OFFSET:-0}
+      - SEC_RETURN_OFFSET=${SEC_RETURN_OFFSET:-0}
+      - ALERT_HYD_MIN=${ALERT_HYD_MIN:-60}
+      - HEARTBEAT_URL=${ALTHERMA_HEARTBEAT_URL:-}
+      - REPORT_WEEKDAY=${REPORT_WEEKDAY:-1}
+      - REPORT_HOUR=${REPORT_HOUR:-7}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      iotnet:
+        aliases:
+          - altherma4.iot.glatzer.eu
+
 secrets:
   cert_file:
-    file: /secrets/certbot/live/iot.glatzer.eu/fullchain.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.crt
   cert_key:
-    file: /secrets/certbot/live/iot.glatzer.eu/privkey.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.key
   trusted_cert_file:
-    file: /secrets/certbot/live/iot.glatzer.eu/chain.pem
+    file: /secrets/lego/certificates/iot.glatzer.ch.issuer.crt
   mosquitto_passwd:
     file: /secrets/mosquitto_passwd
 

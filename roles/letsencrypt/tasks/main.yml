@@ -24,7 +24,7 @@
   become: true
   ignore_errors: true
   shell:
-    cmd: "rmdir /secrets/certbot/live/iot.glatzer.eu/chain.pem/ /secrets/certbot/live/iot.glatzer.eu/fullchain.pem/ /secrets/certbot/live/iot.glatzer.eu/privkey.pem/"
+    cmd: "rmdir /secrets/certbot/live/iot.glatzer.ch/chain.pem/ /secrets/certbot/live/iot.glatzer.ch/fullchain.pem/ /secrets/certbot/live/iot.glatzer.ch/privkey.pem/"
     chdir: /home/pi/git/
     warn: false
 
@@ -35,13 +35,13 @@
     prefix: "--domain "
     domainpart: "{{ [prefix] | product(domains) | map('join') | join(' ') }}"
   shell:
-    cmd: docker run --rm --name certbot --user 0:1883 -v /secrets/certbot:/etc/letsencrypt -v /data/certbot/logs:/var/log -p 80:80 certbot/certbot:latest certonly --standalone --agree-tos --keep-until-expiring --email {{ email }} {{ domainpart }} --non-interactive #--test-cert
+    cmd: docker run --rm --name certbot --user 0:1883 -v /secrets/certbot:/etc/letsencrypt -v /data/certbot/logs:/var/log -p 80:80 certbot/certbot:latest certonly --standalone --cert-name iot.glatzer.ch --agree-tos --keep-until-expiring --email {{ email }} {{ domainpart }} --non-interactive #--test-cert
     chdir: /home/pi/git
 
 - name: change permissions of certicate files
   become: true
   shell:
-    cmd: chmod -R 744 /secrets/certbot/archive/iot.glatzer.eu/*
+    cmd: chmod -R 744 /secrets/certbot/archive/iot.glatzer.ch/*
 
 - name: get nginx configuration
   become: false

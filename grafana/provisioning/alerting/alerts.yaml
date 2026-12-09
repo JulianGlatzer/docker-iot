@@ -207,143 +207,91 @@ groups:
                   reducer:   {type: last}
 
   # ---------------------------------------------------------------------------
-  # heating – DS18B20 temperature probes (Waschkueche)
+  # watermeter – DISABLED: meter currently not connected.
+  # To re-enable: uncomment the group below AND remove the two watermeter
+  # entries from deleteRules at the end of this file.
   # ---------------------------------------------------------------------------
-  - name: heating
-    orgId: 1
-    folder: IoT Alerts
-    interval: 1h
-    rules:
+#  # ---------------------------------------------------------------------------
+#  # watermeter
+#  # ---------------------------------------------------------------------------
+#  - name: watermeter
+#    orgId: 1
+#    folder: IoT Alerts
+#    interval: 1h
+#    rules:
+#
+#      - uid: alert-water-value
+#        title: "watermeter: value no data 24h"
+#        condition: no_data_condition
+#        for: 0s
+#        annotations:
+#          summary: "No watermeter reading received in the last 24 hours."
+#        labels:
+#          measurement: watermeter
+#          field: value
+#        data:
+#          - refId: A
+#            datasourceUid: influxdb-sensordata
+#            relativeTimeRange:
+#              from: 86400
+#              to: 0
+#            model:
+#              query: |
+#                from(bucket: "sensordata")
+#                  |> range(start: -24h)
+#                  |> filter(fn: (r) => r._measurement == "watermeter" and r._field == "value")
+#                  |> last()
+#          - refId: no_data_condition
+#            datasourceUid: "-100"
+#            model:
+#              type: classic_conditions
+#              conditions:
+#                - evaluator: {type: no_value, params: []}
+#                  operator:  {type: and}
+#                  query:     {params: [A]}
+#                  reducer:   {type: last}
+#
+#      - uid: alert-water-rate
+#        title: "watermeter: rate no data 24h"
+#        condition: no_data_condition
+#        for: 0s
+#        annotations:
+#          summary: "No watermeter flow rate received in the last 24 hours."
+#        labels:
+#          measurement: watermeter
+#          field: rate
+#        data:
+#          - refId: A
+#            datasourceUid: influxdb-sensordata
+#            relativeTimeRange:
+#              from: 86400
+#              to: 0
+#            model:
+#              query: |
+#                from(bucket: "sensordata")
+#                  |> range(start: -24h)
+#                  |> filter(fn: (r) => r._measurement == "watermeter" and r._field == "rate")
+#                  |> last()
+#          - refId: no_data_condition
+#            datasourceUid: "-100"
+#            model:
+#              type: classic_conditions
+#              conditions:
+#                - evaluator: {type: no_value, params: []}
+#                  operator:  {type: and}
+#                  query:     {params: [A]}
+#                  reducer:   {type: last}
 
-      - uid: alert-heat-departure
-        title: "heating: departure_temperature no data 24h"
-        condition: no_data_condition
-        for: 0s
-        annotations:
-          summary: "No departure temperature received in the last 24 hours."
-        labels:
-          measurement: heating
-          field: departure_temperature
-        data:
-          - refId: A
-            datasourceUid: influxdb-sensordata
-            relativeTimeRange:
-              from: 86400
-              to: 0
-            model:
-              query: |
-                from(bucket: "sensordata")
-                  |> range(start: -24h)
-                  |> filter(fn: (r) => r._measurement == "heating" and r._field == "departure_temperature")
-                  |> last()
-          - refId: no_data_condition
-            datasourceUid: "-100"
-            model:
-              type: classic_conditions
-              conditions:
-                - evaluator: {type: no_value, params: []}
-                  operator:  {type: and}
-                  query:     {params: [A]}
-                  reducer:   {type: last}
-
-      - uid: alert-heat-return
-        title: "heating: return_temperature no data 24h"
-        condition: no_data_condition
-        for: 0s
-        annotations:
-          summary: "No return temperature received in the last 24 hours."
-        labels:
-          measurement: heating
-          field: return_temperature
-        data:
-          - refId: A
-            datasourceUid: influxdb-sensordata
-            relativeTimeRange:
-              from: 86400
-              to: 0
-            model:
-              query: |
-                from(bucket: "sensordata")
-                  |> range(start: -24h)
-                  |> filter(fn: (r) => r._measurement == "heating" and r._field == "return_temperature")
-                  |> last()
-          - refId: no_data_condition
-            datasourceUid: "-100"
-            model:
-              type: classic_conditions
-              conditions:
-                - evaluator: {type: no_value, params: []}
-                  operator:  {type: and}
-                  query:     {params: [A]}
-                  reducer:   {type: last}
-
-  # ---------------------------------------------------------------------------
-  # watermeter
-  # ---------------------------------------------------------------------------
-  - name: watermeter
-    orgId: 1
-    folder: IoT Alerts
-    interval: 1h
-    rules:
-
-      - uid: alert-water-value
-        title: "watermeter: value no data 24h"
-        condition: no_data_condition
-        for: 0s
-        annotations:
-          summary: "No watermeter reading received in the last 24 hours."
-        labels:
-          measurement: watermeter
-          field: value
-        data:
-          - refId: A
-            datasourceUid: influxdb-sensordata
-            relativeTimeRange:
-              from: 86400
-              to: 0
-            model:
-              query: |
-                from(bucket: "sensordata")
-                  |> range(start: -24h)
-                  |> filter(fn: (r) => r._measurement == "watermeter" and r._field == "value")
-                  |> last()
-          - refId: no_data_condition
-            datasourceUid: "-100"
-            model:
-              type: classic_conditions
-              conditions:
-                - evaluator: {type: no_value, params: []}
-                  operator:  {type: and}
-                  query:     {params: [A]}
-                  reducer:   {type: last}
-
-      - uid: alert-water-rate
-        title: "watermeter: rate no data 24h"
-        condition: no_data_condition
-        for: 0s
-        annotations:
-          summary: "No watermeter flow rate received in the last 24 hours."
-        labels:
-          measurement: watermeter
-          field: rate
-        data:
-          - refId: A
-            datasourceUid: influxdb-sensordata
-            relativeTimeRange:
-              from: 86400
-              to: 0
-            model:
-              query: |
-                from(bucket: "sensordata")
-                  |> range(start: -24h)
-                  |> filter(fn: (r) => r._measurement == "watermeter" and r._field == "rate")
-                  |> last()
-          - refId: no_data_condition
-            datasourceUid: "-100"
-            model:
-              type: classic_conditions
-              conditions:
-                - evaluator: {type: no_value, params: []}
-                  operator:  {type: and}
-                  query:     {params: [A]}
-                  reducer:   {type: last}
+# Rules that were provisioned earlier and must be removed from Grafana.
+# (Deleting a rule from "groups" alone does not remove it from Grafana.)
+deleteRules:
+  # heating – DS18B20 probes (Waschkueche), hardware removed
+  - orgId: 1
+    uid: alert-heat-departure
+  - orgId: 1
+    uid: alert-heat-return
+  # watermeter – disabled while the meter is not connected (see above)
+  - orgId: 1
+    uid: alert-water-value
+  - orgId: 1
+    uid: alert-water-rate
