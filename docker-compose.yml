@@ -3,7 +3,7 @@ version: '3.2'
 services:
   nginx:
     container_name: nginx
-    image: nginx:1.15-alpine
+    image: nginx:1.30-alpine
     restart: unless-stopped
     hostname: iot.glatzer.eu
     ports:
@@ -26,7 +26,7 @@ services:
 
   influxdb:
     container_name: influxdb
-    image: influxdb
+    image: influxdb:2
     restart: unless-stopped
     hostname: influxdb.iot.glatzer.eu
     ports:
@@ -53,7 +53,7 @@ services:
 
   telegraf:
     container_name: telegraf
-    image: telegraf
+    image: telegraf:1.40
     restart: unless-stopped
     hostname: telegraf.iot.glatzer.eu
     volumes:
@@ -72,7 +72,7 @@ services:
 
   grafana:
     container_name: grafana
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.3
     restart: unless-stopped
     hostname: grafana.iot.glatzer.eu
     volumes:
@@ -109,7 +109,7 @@ services:
 
   mqtt:
     container_name: mqtt
-    image: eclipse-mosquitto:latest
+    image: eclipse-mosquitto:2
     restart: unless-stopped
     hostname: mqtt.iot.glatzer.eu
     ports:
@@ -132,7 +132,7 @@ services:
 
   uptime-kuma:
     container_name: uptime-kuma
-    image: louislam/uptime-kuma
+    image: louislam/uptime-kuma:2.5.11
     restart: unless-stopped
     hostname: uptime-kuma.iot.glatzer.eu
     ports:
